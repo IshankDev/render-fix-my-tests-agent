@@ -4,7 +4,7 @@ job,start,end=sys.argv[1:4]
 H={"Authorization":"Bearer "+os.environ["RENDER_API_KEY"],"Accept":"application/json"}
 out=[];seen=set()
 while True:
-  q=urllib.parse.urlencode({"ownerId":"tea-dcd3p02vcj2c73beaifg","resource":"wfl-dcd60htbedkc73e5msdg","startTime":start,"endTime":end,"limit":100,"direction":"forward"})
+  q=urllib.parse.urlencode({"ownerId":"tea-dcd3p02vcj2c73beaifg","resource":"wfl-dcda07etlv9c73b5bt2g","startTime":start,"endTime":end,"limit":100,"direction":"forward"})
   d=json.load(urllib.request.urlopen(urllib.request.Request("https://api.render.com/v1/logs?"+q,headers=H)))
   for l in d.get("logs",[]):
     m=l.get("message","")
