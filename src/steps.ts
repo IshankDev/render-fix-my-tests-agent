@@ -21,6 +21,7 @@ export type Job = {
   approvalSleep: string
   inject?: Record<string, 'crash' | 'throw'>
   plannerModel?: string   // overrides NVIDIA_MODEL / GEMINI_MODEL for this run
+  snapshotId?: string     // create the sandbox from a filesystem snapshot that already holds ./repo with deps installed
 }
 const tail = (s: string, n = 6000) => (s.length > n ? '…' + s.slice(-n) : s)
 // Failure injection that fires once per flow run, even across instances:
@@ -42,14 +43,21 @@ function maybeInject(job: Job, point: string, armedBy?: string) {
   throw new Error(`Injected failure at ${point}`)
 }
 
-export async function openBox(jobId: string) {
-  const { id, ms } = await createBox()
-  event({ jobId, step: 'openBox', mode: MODE, boxId: id, createMs: ms })
+export async function openBox(jobId: string, snapshotId?: string) {
+  const { id, ms } = await createBox(snapshotId ? { snapshotId } : {})
+  event({ jobId, step: 'openBox', mode: MODE, boxId: id, createMs: ms, fromSnapshot: Boolean(snapshotId) })
   return { boxId: id, createMs: ms }
 }
 
 /** Clone at the fix commit, revert only the source hunk, keep the regression test, squash history. */
 export async function prepareRepo(job: Job, boxId: string) {
+  if (job.snapshotId) {
+    // The snapshot already holds the prepared repo (reverted + squashed + npm-installed): just verify it.
+    const r = await exec(boxId, 'cd repo && test -d node_modules && git log --oneline | wc -l')
+    event({ jobId: job.jobId, step: 'prepareRepo', fromSnapshot: true, exitCode: r.exitCode, ms: r.ms })
+    if (r.exitCode !== 0) throw new Error('snapshot repo missing: ' + scrub(tail(r.stderr + r.stdout, 500)))
+    return { commits: r.stdout.trim(), ms: r.ms }
+  }
   const files = job.sourceFiles.join(' ')
   const git = 'git -c user.name=agent -c user.email=agent@example.invalid'
   const steps = job.fixCommit
@@ -113,13 +121,18 @@ async function callPlanner(jobId: string, iteration: number, prompt: string, mod
   const call = (m: string) => ai.models.generateContent({ model: m, contents: prompt, config: { responseMimeType: 'application/json', temperature: 0.2, thinkingConfig: { thinkingBudget: Number(process.env.GEMINI_THINKING_BUDGET ?? 4096) } } })
   let res
   let usedModel = model
-  try { res = await call(model) } catch (e: any) {
-    // 503 "high demand" is common; fall back once to an older Flash before letting the step retry policy take over.
-    if (!String(e?.message).includes('503')) throw e
-    usedModel = process.env.GEMINI_FALLBACK_MODEL ?? 'gemini-3.6-flash'
-    event({ jobId, step: `planFix-${iteration}`, fallback: usedModel, reason: '503' })
-    res = await call(usedModel)
+  // 503 "high demand" and 429 free-tier quota are common: walk a chain of models (GEMINI_MODELS) before the step retry policy takes over.
+  const chain = [model, ...(process.env.GEMINI_MODELS ?? process.env.GEMINI_FALLBACK_MODEL ?? 'gemini-3.6-flash').split(',').map((x) => x.trim()).filter((x) => x && x !== model)]
+  let lastErr: any
+  for (const m of chain) {
+    try { usedModel = m; res = await call(m); break } catch (e: any) {
+      lastErr = e
+      const code = String(e?.message).match(/\b(429|503)\b/)?.[1]
+      if (!code) throw e
+      event({ jobId, step: `planFix-${iteration}`, modelSkipped: m, reason: code })
+    }
   }
+  if (!res) throw lastErr
   const u: any = res.usageMetadata ?? {}
   return { text: res.text ?? '', usedModel, usage: { promptTokens: u.promptTokenCount, outputTokens: u.candidatesTokenCount, thoughtsTokens: u.thoughtsTokenCount } }
 }
@@ -236,6 +249,16 @@ export async function collectFiles(job: Job, boxId: string) {
   const files: Record<string, string> = {}
   for (const f of job.sourceFiles) files[f] = (await exec(boxId, `cat repo/${f}`)).stdout
   return files
+}
+
+/** Make the outcome visible on the tracking issue when the run ends without a PR (rejected or timed out). */
+export async function closeGate(job: Job, issue: number, outcome: 'rejected' | 'timed-out', waitedPolls: number) {
+  if (job.gate !== 'github' || !issue) return { closed: false }
+  const why = outcome === 'rejected' ? 'Rejected by label `rejected`. No PR was opened.' : `No decision after ${waitedPolls} checks, so this run gave up. No PR was opened. Re-run the job to try again.`
+  await GH.comment(job.gateRepo!, issue, `fix-my-tests: run \`${job.jobId}\` ended (${outcome}). ${why}`)
+  await GH.closeIssue(job.gateRepo!, issue)
+  event({ jobId: job.jobId, step: 'closeGate', issue, outcome })
+  return { closed: true, outcome }
 }
 
 export async function openPR(job: Job, files: Record<string, string>, issue: number, prBody: string) {

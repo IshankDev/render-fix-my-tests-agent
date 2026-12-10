@@ -6,7 +6,7 @@ const llmRetry = { maxRetries: 5, waitDurationMs: 5000, backoffScaling: 2 }
 
 export const fixFailingTests = flow({ name: 'fixFailingTests' }, async function fixFailingTests(ctx: FlowContext, job: S.Job) {
   const armed = job.inject ? await ctx.step('armInjection', S.armInjection, [job.jobId]) : undefined
-  const { boxId } = await ctx.step('openBox', S.openBox, [job.jobId], { retry })
+  const { boxId } = await ctx.step('openBox', S.openBox, [job.jobId, job.snapshotId], { retry })
   let closed = false
   try {
     await ctx.step('prepareRepo', S.prepareRepo, [job, boxId], { retry })
@@ -44,11 +44,17 @@ export const fixFailingTests = flow({ name: 'fixFailingTests' }, async function 
     // Human gate: no native approval signal yet, so sleep + poll (a label on a tracking issue, or a local flag).
     const gate = await ctx.step('openGate', S.openGate, [job, patch, prBody], { retry })
     let decision = 'pending'
+    let polls = 0
     for (let p = 1; p <= job.approvalPolls && decision === 'pending'; p++) {
+      polls = p
       decision = await ctx.step(`checkApproval-${p}`, S.checkApproval, [job, gate.issue, p], { retry })
-      if (decision === 'pending') await ctx.sleep(job.approvalSleep as any)
+      if (decision === 'pending' && p < job.approvalPolls) await ctx.sleep(job.approvalSleep as any)
     }
-    if (decision !== 'approved') return { status: `not-approved:${decision}`, iterations, patch, prBody, gate }
+    if (decision !== 'approved') {
+      // Tell whoever watches the issue: comment with the outcome and close it, so a silent timeout can't look like "still waiting".
+      await ctx.step('closeGate', S.closeGate, [job, gate.issue, decision === 'rejected' ? 'rejected' : 'timed-out', polls], { retry })
+      return { status: `not-approved:${decision}`, iterations, patch, prBody, gate }
+    }
     const pr = await ctx.step('openPR', S.openPR, [job, files, gate.issue, prBody], { retry })
     return { status: 'pr-opened', iterations, patch, prBody, gate, pr }
   } finally {
@@ -79,4 +85,44 @@ export const sleepDemo = flow({ name: 'sleepDemo' }, async function sleepDemo(ct
   await ctx.sleep('10s')
   const after = await ctx.step('after', () => ({ at: Date.now(), host: S.processId() }))
   return { before, after, resumeGapMs: after.at - before.at - 10000 }
+})
+
+// --- Fan-out: one task per failing-test case, each on its own compute with its own sandbox (no human gate; patch only) ---
+export const fixOne = task({ name: 'fixOne', timeoutSeconds: 1800, retry: { maxRetries: 0, waitDurationMs: 1000 } }, async function fixOne(_ctx: TaskContext, job: S.Job) {
+  const t0 = Date.now()
+  const timings: Record<string, number> = {}
+  const tm = async <T>(k: string, f: () => Promise<T>) => { const a = Date.now(); try { return await f() } finally { timings[k] = (timings[k] ?? 0) + Date.now() - a } }
+  const box = await tm('openBox', () => S.openBox(job.jobId, job.snapshotId))
+  const models: string[] = []
+  let iterations = 0, firstIterationGreen = false, test: any
+  try {
+    await tm('prepareRepo', () => S.prepareRepo(job, box.boxId))
+    test = await tm('runTests', () => S.runTests(job, box.boxId, 'baseline'))
+    if (test.passed) return { jobId: job.jobId, status: 'baseline-already-green', iterations, timings, startedAt: t0, endedAt: Date.now(), totalMs: Date.now() - t0 }
+    const attempts: string[] = []
+    for (let i = 1; i <= job.maxIterations && !test.passed; i++) {
+      iterations = i
+      const sources = await S.readSources(job, box.boxId)
+      const plan = await tm('planFix', () => S.planFix(job, i, sources, test.output, attempts))
+      models.push(plan.model)
+      const applied = await tm('applyEdits', () => S.applyEdits(job, box.boxId, i, plan.edits))
+      test = await tm('runTests', () => S.runTests(job, box.boxId, `iter${i}`))
+      if (i === 1) firstIterationGreen = test.passed
+      if (!test.passed) attempts.push(`Attempt ${i}: ${plan.explanation}\nProposed edits (JSON): ${JSON.stringify(plan.edits)}\nApply result: ${JSON.stringify(applied)}\nTest output:\n${test.output.slice(-1500)}`)
+    }
+    const patch = test.passed ? await S.makePatch(job, box.boxId) : ''
+    return { jobId: job.jobId, status: test.passed ? 'fixed' : 'gave-up', iterations, firstIterationGreen, models, boxCreateMs: box.createMs, timings, startedAt: t0, endedAt: Date.now(), totalMs: Date.now() - t0, patch: patch.slice(0, 6000), lastTest: test.passed ? '' : String(test.output).slice(-1200) }
+  } catch (e: any) {
+    return { jobId: job.jobId, status: 'error', iterations, models, timings, startedAt: t0, endedAt: Date.now(), totalMs: Date.now() - t0, error: String(e?.message ?? e).slice(0, 800) }
+  } finally {
+    await S.closeBox(job.jobId, box.boxId).catch(() => {})
+  }
+})
+
+// Parent flow: dispatch every case as its own task run (ctx.invoke starts it right away on its own compute), then collect.
+export const fixBatch = flow({ name: 'fixBatch' }, async function fixBatch(ctx: FlowContext, jobs: S.Job[]) {
+  const started = await ctx.step('batchStart', () => Date.now())
+  const results = await Promise.all(jobs.map((j) => ctx.invoke(fixOne, [j]).catch((e: any) => ({ jobId: j.jobId, status: 'task-failed', error: String(e?.message ?? e).slice(0, 500) }))))
+  const finished = await ctx.step('batchEnd', () => Date.now())
+  return { n: jobs.length, wallMs: finished - started, results }
 })

@@ -15,7 +15,8 @@ const sbx = () => (_sbx ??= new Render().sandboxes)
 export async function createBox(opts: { image?: string; snapshotId?: string; sandboxGroupId?: string } = {}): Promise<{ id: string; ms: number }> {
   const t0 = Date.now()
   if (MODE === 'local') return { id: 'local:' + mkdtempSync(join(tmpdir(), 'fixagent-')), ms: Date.now() - t0 }
-  const s = await sbx().create({ name: 'fix-tests-agent', plan: '1c-2g', timeoutSeconds: 3600, idleTimeoutSeconds: 300, wait: true, ...opts } as any)
+  // A snapshot carries its own size, so plan is only set for fresh boxes (same call shape the cold-start bench used).
+  const s = await sbx().create({ name: 'fix-tests-agent', ...(opts.snapshotId ? {} : { plan: '1c-2g' }), timeoutSeconds: 3600, idleTimeoutSeconds: 300, wait: true, ...opts } as any)
   return { id: s.id, ms: Date.now() - t0 }
 }
 

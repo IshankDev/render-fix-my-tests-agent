@@ -1,0 +1,402 @@
+[
+ {
+  "case": "camelcase-e7dccc9",
+  "repoUrl": "https://github.com/sindresorhus/camelcase",
+  "fixCommit": "e7dccc901c",
+  "sourceFiles": [
+   "index.js"
+  ],
+  "testFile": "test.js",
+  "testCmd": "npx ava",
+  "fixMsg": "Fix incorrect camelization (#112)",
+  "fixDate": "2023-08-09",
+  "localVerify": {
+   "fixedExit": 0,
+   "revertedExit": 1
+  }
+ },
+ {
+  "case": "decamelize-0eb37b4",
+  "repoUrl": "https://github.com/sindresorhus/decamelize",
+  "fixCommit": "0eb37b4e28",
+  "sourceFiles": [
+   "index.js"
+  ],
+  "testFile": "test.js",
+  "testCmd": "npx ava",
+  "fixMsg": "Fix splitting words with decomposed accents",
+  "fixDate": "2026-10-13",
+  "localVerify": {
+   "fixedExit": 0,
+   "revertedExit": 1
+  }
+ },
+ {
+  "case": "pretty-bytes-5cb9c95",
+  "repoUrl": "https://github.com/sindresorhus/pretty-bytes",
+  "fixCommit": "5cb9c956e8",
+  "sourceFiles": [
+   "index.js"
+  ],
+  "testFile": "test.js",
+  "testCmd": "npx ava",
+  "fixMsg": "Fix fractional digit formatting when localization is disabled (#92)",
+  "fixDate": "2026-09-03",
+  "localVerify": {
+   "fixedExit": 0,
+   "revertedExit": 1
+  }
+ },
+ {
+  "case": "slice-ansi-6385d7b",
+  "repoUrl": "https://github.com/sindresorhus/slice-ansi",
+  "fixCommit": "6385d7b2bc",
+  "sourceFiles": [
+   "index.js"
+  ],
+  "testFile": "test.js",
+  "testCmd": "npx ava",
+  "fixMsg": "Fix hyperlink left open when a new OSC 8 open replaces an active one",
+  "fixDate": "2026-09-18",
+  "localVerify": {
+   "fixedExit": 0,
+   "revertedExit": 1
+  }
+ },
+ {
+  "case": "quick-lru-cc1f31a",
+  "repoUrl": "https://github.com/sindresorhus/quick-lru",
+  "fixCommit": "cc1f31a2a7",
+  "sourceFiles": [
+   "index.js"
+  ],
+  "testFile": "test.js",
+  "testCmd": "npx ava",
+  "fixMsg": "Fix logging the class instance when there are circular objects",
+  "fixDate": "2025-04-09",
+  "localVerify": {
+   "fixedExit": 0,
+   "revertedExit": 1
+  }
+ },
+ {
+  "case": "p-limit-f3e7f9b",
+  "repoUrl": "https://github.com/sindresorhus/p-limit",
+  "fixCommit": "f3e7f9ba36",
+  "sourceFiles": [
+   "index.js"
+  ],
+  "testFile": "test.js",
+  "testCmd": "npx ava",
+  "fixMsg": "Fix `limitFunction` queue clearing (#109)",
+  "fixDate": "2026-08-31",
+  "localVerify": {
+   "fixedExit": 0,
+   "revertedExit": 1
+  }
+ },
+ {
+  "case": "cli-truncate-f87490f",
+  "repoUrl": "https://github.com/sindresorhus/cli-truncate",
+  "fixCommit": "f87490f763",
+  "sourceFiles": [
+   "index.js"
+  ],
+  "testFile": "test.js",
+  "testCmd": "npx ava",
+  "fixMsg": "Fix: Keep `position: 'middle'` within the column budget (#32)",
+  "fixDate": "2026-06-23",
+  "localVerify": {
+   "fixedExit": 0,
+   "revertedExit": 1
+  }
+ },
+ {
+  "case": "p-map-70479bf",
+  "repoUrl": "https://github.com/sindresorhus/p-map",
+  "fixCommit": "70479bf667",
+  "sourceFiles": [
+   "index.js"
+  ],
+  "testFile": "test.js",
+  "testCmd": "npx ava",
+  "fixMsg": "Fix `pMapIterable` calling `next()` on an exhausted source iterator",
+  "fixDate": "2026-09-12",
+  "localVerify": {
+   "fixedExit": 0,
+   "revertedExit": 1
+  }
+ },
+ {
+  "case": "p-retry-00a53aa",
+  "repoUrl": "https://github.com/sindresorhus/p-retry",
+  "fixCommit": "00a53aa17b",
+  "sourceFiles": [
+   "index.js"
+  ],
+  "testFile": "test.js",
+  "testCmd": "npx ava",
+  "fixMsg": "Fix the stack of the error wrapped by `AbortError`",
+  "fixDate": "2026-09-25",
+  "localVerify": {
+   "fixedExit": 0,
+   "revertedExit": 1
+  }
+ },
+ {
+  "case": "serialize-error-c5ca25c",
+  "repoUrl": "https://github.com/sindresorhus/serialize-error",
+  "fixCommit": "c5ca25c64c",
+  "sourceFiles": [
+   "index.js"
+  ],
+  "testFile": "test.js",
+  "testCmd": "npx ava",
+  "fixMsg": "Fix throwing `toJSON()` preventing later calls for the same object",
+  "fixDate": "2026-09-28",
+  "localVerify": {
+   "fixedExit": 0,
+   "revertedExit": 1
+  }
+ },
+ {
+  "case": "clean-stack-bb3d946",
+  "repoUrl": "https://github.com/sindresorhus/clean-stack",
+  "fixCommit": "bb3d9464bb",
+  "sourceFiles": [
+   "index.js"
+  ],
+  "testFile": "test.js",
+  "testCmd": "npx ava",
+  "fixMsg": "Fix idempotency (#39)",
+  "fixDate": "2025-11-03",
+  "localVerify": {
+   "fixedExit": 0,
+   "revertedExit": 1
+  }
+ },
+ {
+  "case": "p-throttle-bee3f7d",
+  "repoUrl": "https://github.com/sindresorhus/p-throttle",
+  "fixCommit": "bee3f7d0b0",
+  "sourceFiles": [
+   "index.js"
+  ],
+  "testFile": "test.js",
+  "testCmd": "npx ava",
+  "fixMsg": "Fix handling of synchronously thrown errors (#64)",
+  "fixDate": "2025-08-20",
+  "localVerify": {
+   "fixedExit": 0,
+   "revertedExit": 1
+  }
+ },
+ {
+  "case": "matcher-c238228",
+  "repoUrl": "https://github.com/sindresorhus/matcher",
+  "fixCommit": "c238228419",
+  "sourceFiles": [
+   "index.js"
+  ],
+  "testFile": "test.js",
+  "testCmd": "npx ava",
+  "fixMsg": "Fix `isMatch()` flipping when a negated pattern is repeated",
+  "fixDate": "2026-09-25",
+  "localVerify": {
+   "fixedExit": 0,
+   "revertedExit": 1
+  }
+ },
+ {
+  "case": "normalize-url-ef8df19",
+  "repoUrl": "https://github.com/sindresorhus/normalize-url",
+  "fixCommit": "ef8df19efb",
+  "sourceFiles": [
+   "index.js"
+  ],
+  "testFile": "test.js",
+  "testCmd": "npx ava",
+  "fixMsg": "Fix `removeExplicitPort` option not working for `localhost`",
+  "fixDate": "2026-05-19",
+  "localVerify": {
+   "fixedExit": 0,
+   "revertedExit": 1
+  }
+ },
+ {
+  "case": "sort-keys-7596285",
+  "repoUrl": "https://github.com/sindresorhus/sort-keys",
+  "fixCommit": "7596285602",
+  "sourceFiles": [
+   "index.js"
+  ],
+  "testFile": "test.js",
+  "testCmd": "npx ava",
+  "fixMsg": "Fix off-by-one `depth` for keys inside array elements (#22)",
+  "fixDate": "2026-06-29",
+  "localVerify": {
+   "fixedExit": 0,
+   "revertedExit": 1
+  }
+ },
+ {
+  "case": "map-obj-28d61f4",
+  "repoUrl": "https://github.com/sindresorhus/map-obj",
+  "fixCommit": "28d61f4d42",
+  "sourceFiles": [
+   "index.js"
+  ],
+  "testFile": "test.js",
+  "testCmd": "npx ava",
+  "fixMsg": "Fix: Prevent stack overflow with Jest matchers and complex objects",
+  "fixDate": "2025-09-15",
+  "localVerify": {
+   "fixedExit": 0,
+   "revertedExit": 1
+  }
+ },
+ {
+  "case": "camelcase-keys-61e2436",
+  "repoUrl": "https://github.com/sindresorhus/camelcase-keys",
+  "fixCommit": "61e24369d1",
+  "sourceFiles": [
+   "index.js"
+  ],
+  "testFile": "test.js",
+  "testCmd": "npx ava",
+  "fixMsg": "Fix preserving leading underscores and dollar signs",
+  "fixDate": "2025-11-02",
+  "localVerify": {
+   "fixedExit": 0,
+   "revertedExit": 1
+  }
+ },
+ {
+  "case": "filter-obj-de9a937",
+  "repoUrl": "https://github.com/sindresorhus/filter-obj",
+  "fixCommit": "de9a9371aa",
+  "sourceFiles": [
+   "index.js"
+  ],
+  "testFile": "test.js",
+  "testCmd": "npx ava",
+  "fixMsg": "Fix preserving object descriptors (#22)",
+  "fixDate": "2022-07-24",
+  "localVerify": {
+   "fixedExit": 0,
+   "revertedExit": 1
+  }
+ },
+ {
+  "case": "dot-prop-e314e80",
+  "repoUrl": "https://github.com/sindresorhus/dot-prop",
+  "fixCommit": "e314e8071a",
+  "sourceFiles": [
+   "index.js"
+  ],
+  "testFile": "test.js",
+  "testCmd": "npx ava",
+  "fixMsg": "Fix handling of sparse arrays (#110)",
+  "fixDate": "2023-07-18",
+  "localVerify": {
+   "fixedExit": 0,
+   "revertedExit": 1
+  }
+ },
+ {
+  "case": "transliterate-22ed1ba",
+  "repoUrl": "https://github.com/sindresorhus/transliterate",
+  "fixCommit": "22ed1baa23",
+  "sourceFiles": [
+   "index.js"
+  ],
+  "testFile": "test.js",
+  "testCmd": "npx ava",
+  "fixMsg": "Fix performance regression when using options",
+  "fixDate": "2026-01-08",
+  "localVerify": {
+   "fixedExit": 0,
+   "revertedExit": 1
+  }
+ },
+ {
+  "case": "p-timeout-b7bb247",
+  "repoUrl": "https://github.com/sindresorhus/p-timeout",
+  "fixCommit": "b7bb247c02",
+  "sourceFiles": [
+   "index.js"
+  ],
+  "testFile": "test.js",
+  "testCmd": "npx ava",
+  "fixMsg": "Fix stack trace truncation when promise rejects",
+  "fixDate": "2025-09-15",
+  "localVerify": {
+   "fixedExit": 0,
+   "revertedExit": 1
+  }
+ },
+ {
+  "case": "strip-json-comments-532a6be",
+  "repoUrl": "https://github.com/sindresorhus/strip-json-comments",
+  "fixCommit": "532a6bea66",
+  "sourceFiles": [
+   "index.js"
+  ],
+  "testFile": "test.js",
+  "testCmd": "npx ava",
+  "fixMsg": "Fix handling of malformed block comments",
+  "fixDate": "2025-08-05",
+  "localVerify": {
+   "fixedExit": 0,
+   "revertedExit": 1
+  }
+ },
+ {
+  "case": "is-stream-2070240",
+  "repoUrl": "https://github.com/sindresorhus/is-stream",
+  "fixCommit": "2070240b28",
+  "sourceFiles": [
+   "index.js"
+  ],
+  "testFile": "test.js",
+  "testCmd": "npx ava",
+  "fixMsg": "Fix `isStream.transform` detection",
+  "fixDate": "2021-07-25",
+  "localVerify": {
+   "fixedExit": 0,
+   "revertedExit": 1
+  }
+ },
+ {
+  "case": "round-to-1fee728",
+  "repoUrl": "https://github.com/sindresorhus/round-to",
+  "fixCommit": "1fee728512",
+  "sourceFiles": [
+   "index.js"
+  ],
+  "testFile": "test.js",
+  "testCmd": "npx ava",
+  "fixMsg": "Fix precision loss when rounding large numbers",
+  "fixDate": "2026-09-27",
+  "localVerify": {
+   "fixedExit": 0,
+   "revertedExit": 1
+  }
+ },
+ {
+  "case": "is-ip-ca4cb0b",
+  "repoUrl": "https://github.com/sindresorhus/is-ip",
+  "fixCommit": "ca4cb0b198",
+  "sourceFiles": [
+   "index.js"
+  ],
+  "testFile": "test.js",
+  "testCmd": "npx ava",
+  "fixMsg": "Fix false-positive",
+  "fixDate": "2023-08-05",
+  "localVerify": {
+   "fixedExit": 0,
+   "revertedExit": 1
+  }
+ }
+]

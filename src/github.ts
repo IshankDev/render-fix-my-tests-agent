@@ -14,6 +14,7 @@ async function gh(method: string, path: string, body?: unknown) {
 export const hasToken = () => Boolean(process.env.GITHUB_TOKEN)
 export const openIssue = (repo: string, title: string, body: string) => gh('POST', `/repos/${repo}/issues`, { title, body })
 export const issueLabels = async (repo: string, n: number): Promise<string[]> => (await gh('GET', `/repos/${repo}/issues/${n}/labels`)).map((l: any) => l.name)
+export const closeIssue = (repo: string, n: number) => gh('PATCH', `/repos/${repo}/issues/${n}`, { state: 'closed', state_reason: 'not_planned' })
 export const comment = (repo: string, n: number, body: string) => gh('POST', `/repos/${repo}/issues/${n}/comments`, { body })
 
 /** Commit changed files on top of baseBranch as a new branch via the Git Data API, then open a PR in the same repo. */
