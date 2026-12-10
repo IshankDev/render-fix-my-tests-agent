@@ -59,12 +59,20 @@ export const ping = task({ name: 'ping', timeoutSeconds: 60 }, function ping(_ct
 })
 
 // Replay demo: a slow step, then a crash once, then a final step. Shows which steps re-run after replay.
-export const replayDemo = flow({ name: 'replayDemo' }, async function replayDemo(ctx: FlowContext, jobId: string) {
+export const replayDemo = flow({ name: 'replayDemo' }, async function replayDemo(ctx: FlowContext, jobId: string, mode: string = 'exit') {
   const armed = await ctx.step('armInjection', S.armInjection, [jobId])
   const slow = await ctx.step('slowStep', async (id: string) => { const t = Date.now(); while (Date.now() - t < 15000) {} ; return { ranAt: t, ms: Date.now() - t, host: S.processId(), id } }, [jobId])
   const crash = await ctx.step('crashOnce', (a: string) => {
-    if (a === S.processId()) { console.log(JSON.stringify({ jobId, step: 'crashOnce', injected: 'crash', at: Date.now() })); process.exit(137) }
+    if (a === S.processId()) { console.log(JSON.stringify({ jobId, step: 'crashOnce', injected: mode, at: Date.now() })); if (mode === 'sigkill') process.kill(process.pid, 'SIGKILL'); process.exit(137) }
     return { survivedAt: Date.now(), host: S.processId() }
   }, [armed.armedBy], { retry: { maxRetries: 2, waitDurationMs: 1000 } })
   return { armed, slow, crash, finishedAt: await ctx.step('finish', () => Date.now()) }
+})
+
+// Resume across a durable sleep: the container is released during ctx.sleep and the flow replays in a new attempt.
+export const sleepDemo = flow({ name: 'sleepDemo' }, async function sleepDemo(ctx: FlowContext, jobId: string) {
+  const before = await ctx.step('before', (id: string) => ({ at: Date.now(), host: S.processId(), id }), [jobId])
+  await ctx.sleep('10s')
+  const after = await ctx.step('after', () => ({ at: Date.now(), host: S.processId() }))
+  return { before, after, resumeGapMs: after.at - before.at - 10000 }
 })

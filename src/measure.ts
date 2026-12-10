@@ -25,14 +25,16 @@ if (what === 'ping') {
   const summary = { triggerToTaskStart: { median: pct(a, 50), p95: pct(a, 95), min: Math.min(...a), max: Math.max(...a) }, roundTrip: { median: pct(b, 50), p95: pct(b, 95), min: Math.min(...b), max: Math.max(...b) } }
   writeFileSync(`./runs/ping-${tag}-${Date.now()}.json`, scrub(JSON.stringify({ runs, summary, note: 'triggerToTaskStart uses box clock vs instance clock (clock skew possible); roundTrip is box-measured' }, null, 2)))
   console.log(JSON.stringify(summary))
-} else if (what === 'replay') {
-  const jobId = `${tag}-replay-${Date.now()}`
+} else if (what === 'replay' || what === 'sleep') {
+  const flowName = what === 'sleep' ? 'sleepDemo' : 'replayDemo'
+  const args: any[] = what === 'sleep' ? [] : [process.env.CRASH_MODE ?? 'exit']
+  const jobId = `${tag}-${what}-${Date.now()}`
   const t0 = Date.now()
-  const run = LOCAL ? await render.workflows.startTask('replayDemo', [jobId]) : await render.workflows.startFlow(prefix + 'replayDemo', [jobId])
+  const run = LOCAL ? await render.workflows.startTask(flowName, [jobId, ...args]) : await render.workflows.startFlow(prefix + flowName, [jobId, ...args])
   const id = run.id ?? run.taskRunId
   let d: any
   for (;;) { d = LOCAL ? await render.workflows.getTaskRun(id) : await render.workflows.getFlowRun(id); if (['succeeded', 'completed', 'failed', 'canceled'].includes(d.status)) break; await new Promise((s) => setTimeout(s, 1000)) }
   const out = { jobId, runId: id, status: d.status, wallMs: Date.now() - t0, details: d }
-  writeFileSync(`./runs/replay-${tag}-${t0}.json`, scrub(JSON.stringify(out, null, 2)))
+  writeFileSync(`./runs/${what}-${tag}-${t0}.json`, scrub(JSON.stringify(out, null, 2)))
   console.log(scrub(JSON.stringify(out, null, 1)).slice(0, 3000))
 }
