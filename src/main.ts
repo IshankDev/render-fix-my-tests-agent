@@ -1,10 +1,11 @@
-import { flow, type FlowContext } from '@renderinc/sdk/workflows'
+import { flow, task, type FlowContext, type TaskContext } from '@renderinc/sdk/workflows'
 import * as S from './steps.js'
 
 const retry = { maxRetries: 2, waitDurationMs: 1000, backoffScaling: 2 }
 const llmRetry = { maxRetries: 5, waitDurationMs: 5000, backoffScaling: 2 }
 
 export const fixFailingTests = flow({ name: 'fixFailingTests' }, async function fixFailingTests(ctx: FlowContext, job: S.Job) {
+  const armed = job.inject ? await ctx.step('armInjection', S.armInjection, [job.jobId]) : undefined
   const { boxId } = await ctx.step('openBox', S.openBox, [job.jobId], { retry })
   try {
     await ctx.step('prepareRepo', S.prepareRepo, [job, boxId], { retry })
@@ -16,8 +17,8 @@ export const fixFailingTests = flow({ name: 'fixFailingTests' }, async function 
     for (let i = 1; i <= job.maxIterations && !test.passed; i++) {
       iterations = i
       const sources = await ctx.step(`readSources-${i}`, S.readSources, [job, boxId])
-      const plan = await ctx.step(`planFix-${i}`, S.planFix, [job, i, sources, test.output, attempts], { retry: llmRetry })
-      const applied = await ctx.step(`applyEdits-${i}`, S.applyEdits, [job, boxId, i, plan.edits], { retry })
+      const plan = await ctx.step(`planFix-${i}`, S.planFix, [job, i, sources, test.output, attempts, armed?.armedBy], { retry: llmRetry })
+      const applied = await ctx.step(`applyEdits-${i}`, S.applyEdits, [job, boxId, i, plan.edits, armed?.armedBy], { retry })
       test = await ctx.step(`runTests-${i}`, S.runTests, [job, boxId, `iter${i}`])
       if (!test.passed) attempts.push(`Attempt ${i}: ${plan.explanation}\nApply result: ${JSON.stringify(applied)}\nTest output:\n${test.output.slice(-1500)}`)
     }
@@ -49,4 +50,21 @@ export const fixFailingTests = flow({ name: 'fixFailingTests' }, async function 
   } finally {
     await ctx.step('closeBox', S.closeBox, [job.jobId, boxId])
   }
+})
+
+// --- Measurement helpers (no Gemini, no Sandbox) ---
+// A trivial task: each run gets its own instance, so trigger -> start time is the task cold start.
+export const ping = task({ name: 'ping', timeoutSeconds: 60 }, function ping(_ctx: TaskContext, sentAt: number) {
+  return { sentAt, startedAt: Date.now(), host: S.processId() }
+})
+
+// Replay demo: a slow step, then a crash once, then a final step. Shows which steps re-run after replay.
+export const replayDemo = flow({ name: 'replayDemo' }, async function replayDemo(ctx: FlowContext, jobId: string) {
+  const armed = await ctx.step('armInjection', S.armInjection, [jobId])
+  const slow = await ctx.step('slowStep', async (id: string) => { const t = Date.now(); while (Date.now() - t < 15000) {} ; return { ranAt: t, ms: Date.now() - t, host: S.processId(), id } }, [jobId])
+  const crash = await ctx.step('crashOnce', (a: string) => {
+    if (a === S.processId()) { console.log(JSON.stringify({ jobId, step: 'crashOnce', injected: 'crash', at: Date.now() })); process.exit(137) }
+    return { survivedAt: Date.now(), host: S.processId() }
+  }, [armed.armedBy], { retry: { maxRetries: 2, waitDurationMs: 1000 } })
+  return { armed, slow, crash, finishedAt: await ctx.step('finish', () => Date.now()) }
 })

@@ -12,6 +12,8 @@ You give it a public Git repo, a branch, and a test command that is currently re
 4. Only when the issue gets the label `approved-to-pr` does it commit the patch to a new branch on the same fork and open a PR (`openPR`).
 5. It always terminates the sandbox (`closeBox`).
 
+Failure injection for testing (`job.inject`, e.g. `{"planFix-1":"crash"}`) fires once per run: the arming step records which process armed it, so the replay on a new process doesn't crash again.
+
 Every step is a `ctx.step`, so a crashed or redeployed run replays from the start and reuses the saved results of finished steps. It doesn't re-clone, re-install or re-ask the model.
 
 ## How this differs from Render's Software Factory template
@@ -53,6 +55,8 @@ Create a Workflows service from this repo:
 
 Set these env vars on the service: `RENDER_API_KEY`, `RENDER_WORKSPACE_ID`, `GEMINI_API_KEY` and `GITHUB_TOKEN` (a token that can open issues, push branches and open PRs on the fork only).
 
+Planner: `PLANNER=gemini` (default, `GEMINI_API_KEY`) or `PLANNER=nvidia` (OpenAI-compatible NVIDIA API, `NVIDIA_API_KEY`, `NVIDIA_MODEL`).
+
 Then trigger a run:
 
 ```bash
@@ -65,6 +69,7 @@ LOCAL=0 GATE=github FLOW_SLUG=<workflow-slug>/fixFailingTests npm run trigger --
 - `src/steps.ts`: step functions (sandbox, Gemini, gate, PR)
 - `src/executor.ts`: Render Sandbox and local executor behind one interface
 - `src/github.ts`: issue, label and PR calls (Git Data API)
+- `src/measure.ts`: Workflows task cold start (`ping` task) and crash/replay demo (`replayDemo` flow); no model, no sandbox
 - `src/coldstart.ts`: sandbox cold-start benchmark (default image vs `node:22-bookworm` vs snapshot)
 - `src/scrub.ts`: redacts secret env values from anything logged
 

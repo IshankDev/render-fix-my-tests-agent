@@ -1,5 +1,6 @@
 import { GoogleGenAI } from '@google/genai'
-import { existsSync, readFileSync, unlinkSync } from 'node:fs'
+import { existsSync } from 'node:fs'
+import { hostname } from 'node:os'
 import { createBox, exec, upload, destroy, MODE } from './executor.js'
 import { event } from './log.js'
 import { scrub } from './scrub.js'
@@ -18,16 +19,24 @@ export type Job = {
   maxIterations: number
   approvalPolls: number
   approvalSleep: string
+  inject?: Record<string, 'crash' | 'throw'>
 }
 const tail = (s: string, n = 6000) => (s.length > n ? '…' + s.slice(-n) : s)
-const INJECT_DIR = './runs/inject'
-
-function maybeInject(jobId: string, point: string) {
-  const f = `${INJECT_DIR}/${jobId}.${point}`
-  if (!existsSync(f)) return
-  const kind = readFileSync(f, 'utf8').trim()
-  unlinkSync(f) // one-shot: the retry / replay must succeed
-  event({ jobId, step: point, injected: kind })
+// Failure injection that fires once per flow run, even across instances:
+// `armInjection` records which process armed it (saved as a step result). After a crash,
+// Render replays on a new process/instance, the saved "armedBy" no longer matches, so it doesn't fire again.
+export const processId = () => `${hostname()}:${process.pid}`
+const thrown = new Set<string>()
+export async function armInjection(jobId: string) {
+  const armedBy = processId()
+  event({ jobId, step: 'armInjection', armedBy })
+  return { armedBy, armedAt: Date.now() }
+}
+function maybeInject(job: Job, point: string, armedBy?: string) {
+  const kind = job.inject?.[point]
+  if (!kind || armedBy !== processId()) return
+  if (kind === 'throw') { if (thrown.has(job.jobId + point)) return; thrown.add(job.jobId + point) }
+  event({ jobId: job.jobId, step: point, injected: kind, at: Date.now() })
   if (kind === 'crash') process.exit(137)
   throw new Error(`Injected failure at ${point}`)
 }
@@ -66,11 +75,42 @@ export async function readSources(job: Job, boxId: string) {
   return out
 }
 
-type Edit = { file: string; search: string; replace: string }
-export async function planFix(job: Job, iteration: number, sources: Record<string, string>, testOutput: string, previousAttempts: string[]) {
-  maybeInject(job.jobId, `planFix-${iteration}`)
+// Planner is env-switchable: PLANNER=gemini (default) | nvidia (OpenAI-compatible NVIDIA API).
+export const PLANNER = (process.env.PLANNER ?? 'gemini') as 'gemini' | 'nvidia'
+type Usage = { promptTokens?: number; outputTokens?: number; thoughtsTokens?: number }
+async function callPlanner(jobId: string, iteration: number, prompt: string): Promise<{ text: string; usage: Usage; usedModel: string }> {
+  if (PLANNER === 'nvidia') {
+    const model = process.env.NVIDIA_MODEL ?? 'nvidia/nemotron-3-ultra-550b-a55b'
+    const r = await fetch('https://integrate.api.nvidia.com/v1/chat/completions', {
+      method: 'POST', signal: AbortSignal.timeout(240_000),
+      headers: { Authorization: `Bearer ${process.env.NVIDIA_API_KEY}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model, temperature: 0.2, max_tokens: 8192, messages: [{ role: 'user', content: prompt }] }),
+    })
+    const j: any = await r.json().catch(() => ({}))
+    if (!r.ok) throw new Error(`NVIDIA ${r.status}: ${scrub(JSON.stringify(j)).slice(0, 300)}`)
+    let text: string = j.choices?.[0]?.message?.content ?? ''
+    const m = text.match(/\{[\s\S]*\}/); if (m) text = m[0] // tolerate fenced / prefixed JSON
+    return { text, usedModel: model, usage: { promptTokens: j.usage?.prompt_tokens, outputTokens: j.usage?.completion_tokens } }
+  }
   const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY ?? process.env.GOOGLE_GENERATIVE_AI_API_KEY, httpOptions: { timeout: 240_000 } })
   const model = process.env.GEMINI_MODEL ?? 'gemini-3.8-flash'
+  const call = (m: string) => ai.models.generateContent({ model: m, contents: prompt, config: { responseMimeType: 'application/json', temperature: 0.2, thinkingConfig: { thinkingBudget: Number(process.env.GEMINI_THINKING_BUDGET ?? 4096) } } })
+  let res
+  let usedModel = model
+  try { res = await call(model) } catch (e: any) {
+    // 503 "high demand" is common; fall back once to an older Flash before letting the step retry policy take over.
+    if (!String(e?.message).includes('503')) throw e
+    usedModel = process.env.GEMINI_FALLBACK_MODEL ?? 'gemini-3.6-flash'
+    event({ jobId, step: `planFix-${iteration}`, fallback: usedModel, reason: '503' })
+    res = await call(usedModel)
+  }
+  const u: any = res.usageMetadata ?? {}
+  return { text: res.text ?? '', usedModel, usage: { promptTokens: u.promptTokenCount, outputTokens: u.candidatesTokenCount, thoughtsTokens: u.thoughtsTokenCount } }
+}
+
+type Edit = { file: string; search: string; replace: string }
+export async function planFix(job: Job, iteration: number, sources: Record<string, string>, testOutput: string, previousAttempts: string[], armedBy?: string) {
+  maybeInject(job, `planFix-${iteration}`, armedBy)
   const prompt = [
     'You are fixing a failing test in a small JavaScript library. Do NOT edit test files.',
     `Editable files: ${job.sourceFiles.join(', ')}. Read-only test file: ${job.testFile}.`,
@@ -81,28 +121,17 @@ export async function planFix(job: Job, iteration: number, sources: Record<strin
     previousAttempts.length ? `--- previous attempts that did not make tests pass ---\n${previousAttempts.join('\n\n')}` : '',
   ].join('\n\n')
   const t0 = Date.now()
-  const call = (m: string) => ai.models.generateContent({ model: m, contents: prompt, config: { responseMimeType: 'application/json', temperature: 0.2, thinkingConfig: { thinkingBudget: Number(process.env.GEMINI_THINKING_BUDGET ?? 4096) } } })
-  let res
-  let usedModel = model
-  try { res = await call(model) } catch (e: any) {
-    // 503 "high demand" is common; fall back once to an older Flash before letting the step retry policy take over.
-    if (!String(e?.message).includes('503')) throw e
-    usedModel = process.env.GEMINI_FALLBACK_MODEL ?? 'gemini-3.6-flash'
-    event({ jobId: job.jobId, step: `planFix-${iteration}`, fallback: usedModel, reason: '503' })
-    res = await call(usedModel)
-  }
-  const text = res.text ?? ''
-  const usage: any = res.usageMetadata ?? {}
+  const { text, usage, usedModel } = await callPlanner(job.jobId, iteration, prompt)
   let parsed: { explanation: string; edits: Edit[] }
   try { parsed = JSON.parse(text) } catch { parsed = { explanation: 'unparseable model output', edits: [] } }
   const edits = (parsed.edits ?? []).filter((e) => job.sourceFiles.includes(e.file))
-  event({ jobId: job.jobId, step: `planFix-${iteration}`, model: usedModel, ms: Date.now() - t0, edits: edits.length, promptTokens: usage.promptTokenCount, outputTokens: usage.candidatesTokenCount, thoughtsTokens: usage.thoughtsTokenCount })
-  return { explanation: scrub(parsed.explanation ?? ''), edits, model: usedModel, promptTokens: usage.promptTokenCount ?? 0, outputTokens: (usage.candidatesTokenCount ?? 0) + (usage.thoughtsTokenCount ?? 0), ms: Date.now() - t0 }
+  event({ jobId: job.jobId, step: `planFix-${iteration}`, planner: PLANNER, model: usedModel, ms: Date.now() - t0, edits: edits.length, promptTokens: usage.promptTokens, outputTokens: usage.outputTokens, thoughtsTokens: usage.thoughtsTokens })
+  return { explanation: scrub(parsed.explanation ?? ''), edits, planner: PLANNER, model: usedModel, promptTokens: usage.promptTokens ?? 0, outputTokens: (usage.outputTokens ?? 0) + (usage.thoughtsTokens ?? 0), ms: Date.now() - t0 }
 }
 
 /** Applies search/replace edits inside the box with a tiny node script, so file I/O happens there. */
-export async function applyEdits(job: Job, boxId: string, iteration: number, edits: Edit[]) {
-  maybeInject(job.jobId, `applyEdits-${iteration}`)
+export async function applyEdits(job: Job, boxId: string, iteration: number, edits: Edit[], armedBy?: string) {
+  maybeInject(job, `applyEdits-${iteration}`, armedBy)
   const applier = `const fs=require('fs');const edits=JSON.parse(fs.readFileSync('/tmp/edits.json','utf8'));let ok=0,bad=[];
 for(const e of edits){const p='repo/'+e.file;const s=fs.readFileSync(p,'utf8');const i=s.indexOf(e.search);
 if(i<0||s.indexOf(e.search,i+1)>=0){bad.push(e.file+': search not found or not unique');continue}
