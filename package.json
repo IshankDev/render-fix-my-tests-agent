@@ -1,0 +1,21 @@
+{
+  "name": "render-fix-my-tests-agent",
+  "version": "1.0.0",
+  "description": "Fix-my-failing-tests agent on Render Workflows + Sandboxes, planned by Gemini",
+  "scripts": {
+    "start": "tsx src/main.ts",
+    "typecheck": "tsc -p .",
+    "trigger": "tsx src/trigger.ts"
+  },
+  "license": "MIT",
+  "type": "module",
+  "dependencies": {
+    "@google/genai": "^3.9.0",
+    "@renderinc/sdk": "^1.15.0",
+    "tsx": "4.23.15"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2"
+  }
+}
