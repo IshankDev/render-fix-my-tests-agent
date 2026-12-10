@@ -121,13 +121,13 @@ async function callPlanner(jobId: string, iteration: number, prompt: string, mod
   const call = (m: string) => ai.models.generateContent({ model: m, contents: prompt, config: { responseMimeType: 'application/json', temperature: 0.2, thinkingConfig: { thinkingBudget: Number(process.env.GEMINI_THINKING_BUDGET ?? 4096) } } })
   let res
   let usedModel = model
-  // 503 "high demand" and 429 free-tier quota are common: walk a chain of models (GEMINI_MODELS) before the step retry policy takes over.
+  // 503 "high demand", 429 free-tier quota and 404 retired preview models are common: walk a chain of models (GEMINI_MODELS) before the step retry policy takes over.
   const chain = [model, ...(process.env.GEMINI_MODELS ?? process.env.GEMINI_FALLBACK_MODEL ?? 'gemini-3.6-flash').split(',').map((x) => x.trim()).filter((x) => x && x !== model)]
   let lastErr: any
   for (const m of chain) {
     try { usedModel = m; res = await call(m); break } catch (e: any) {
       lastErr = e
-      const code = String(e?.message).match(/\b(429|503)\b/)?.[1]
+      const code = String(e?.message).match(/\b(404|429|503)\b/)?.[1]
       if (!code) throw e
       event({ jobId, step: `planFix-${iteration}`, modelSkipped: m, reason: code })
     }

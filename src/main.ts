@@ -113,7 +113,7 @@ export const fixOne = task({ name: 'fixOne', timeoutSeconds: 1800, retry: { maxR
     const patch = test.passed ? await S.makePatch(job, box.boxId) : ''
     return { jobId: job.jobId, status: test.passed ? 'fixed' : 'gave-up', iterations, firstIterationGreen, models, boxCreateMs: box.createMs, timings, startedAt: t0, endedAt: Date.now(), totalMs: Date.now() - t0, patch: patch.slice(0, 6000), lastTest: test.passed ? '' : String(test.output).slice(-1200) }
   } catch (e: any) {
-    return { jobId: job.jobId, status: 'error', iterations, models, timings, startedAt: t0, endedAt: Date.now(), totalMs: Date.now() - t0, error: String(e?.message ?? e).slice(0, 800) }
+    return { jobId: job.jobId, status: 'error', iterations, models, boxCreateMs: box.createMs, timings, startedAt: t0, endedAt: Date.now(), totalMs: Date.now() - t0, error: String(e?.message ?? e).slice(0, 800) }
   } finally {
     await S.closeBox(job.jobId, box.boxId).catch(() => {})
   }
