@@ -232,10 +232,14 @@ export async function checkApproval(job: Job, issue: number, poll: number) {
   return approved ? 'approved' : rejected ? 'rejected' : 'pending'
 }
 
-export async function openPR(job: Job, boxId: string, issue: number, prBody: string) {
-  if (job.gate !== 'github') return { url: 'skipped (local gate: patch and PR body saved only)' }
+export async function collectFiles(job: Job, boxId: string) {
   const files: Record<string, string> = {}
   for (const f of job.sourceFiles) files[f] = (await exec(boxId, `cat repo/${f}`)).stdout
+  return files
+}
+
+export async function openPR(job: Job, files: Record<string, string>, issue: number, prBody: string) {
+  if (job.gate !== 'github') return { url: 'skipped (local gate: patch and PR body saved only)' }
   const pr = await GH.openPullRequest(job.gateRepo!, job.branch!, `fix-my-tests/${job.jobId}`, files, 'Fix failing test: slugifyWithCounter() returns the same slug twice', prBody + `\n\nSign-off: #${issue}`)
   await GH.comment(job.gateRepo!, issue, `Opened ${pr.url}`)
   event({ jobId: job.jobId, step: 'openPR', url: pr.url })

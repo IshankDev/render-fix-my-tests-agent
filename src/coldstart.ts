@@ -17,7 +17,7 @@ async function one(createArgs: any) {
   const sb = await s.create({ plan: '1c-2g', timeoutSeconds: 600, idleTimeoutSeconds: 300, wait: true, ...createArgs })
   live.add(sb.id)
   const tReady = performance.now()
-  const r = await s.exec(sb.id, 'node -v || echo no-node; git --version || echo no-git').result()
+  const r = await s.exec(sb.id, 'node -v || echo no-node; git --version || echo no-git; ls repo/node_modules 2>/dev/null | wc -l').result()
   const tExec = performance.now()
   await s.terminate(sb.id); live.delete(sb.id)
   const tTerm = performance.now()
@@ -36,7 +36,7 @@ try {
   const t0 = performance.now()
   const img = await s.images.import({ sandboxGroupId: group.id, name: 'node22', source: 'node:22-bookworm' })
   await s.images.waitUntilReady({ sandboxGroupId: group.id, imageId: img.id })
-  out.setup.imageImportMs = Math.round(performance.now() - t0); save()
+  out.setup.imageImportMs = Math.round(performance.now() - t0); out.setup.imageId = img.id; save()
   // Snapshot: node image + slugify cloned and npm-installed (what the agent actually needs).
   const prep = await s.create({ plan: '1c-2g', sandboxGroupId: group.id, image: 'node22', timeoutSeconds: 900, wait: true }); live.add(prep.id)
   const pr = await s.exec(prep.id, 'git clone -q https://github.com/sindresorhus/slugify repo && cd repo && npm install --no-audit --no-fund --ignore-scripts --loglevel=error && echo READY').result()
@@ -50,4 +50,11 @@ try {
   await variant('snapshot-slugify-ready', { sandboxGroupId: group.id, snapshotId: snap.id, plan: undefined })
 } catch (e: any) {
   out.error = { status: e.statusCode, message: scrub(String(e.message)).slice(0, 500) }; save(); console.log('ERROR', out.error)
-} finally { await cleanup(); out.finishedAt = new Date().toISOString(); save() }
+} finally {
+  await cleanup()
+  const g = out.setup.groupId, td: any = {}
+  if (g && out.setup.snapshotId) { try { await s.snapshots.delete({ sandboxGroupId: g, snapshotId: out.setup.snapshotId }); td.snapshot = 'deleted' } catch (e: any) { td.snapshot = 'ERR ' + e.statusCode } }
+  if (g && out.setup.imageId) { try { await s.images.delete({ sandboxGroupId: g, imageId: out.setup.imageId }); td.image = 'deleted' } catch (e: any) { td.image = 'ERR ' + e.statusCode } }
+  if (g) { try { await s.deleteGroup(g); td.group = 'deleted' } catch (e: any) { td.group = 'ERR ' + e.statusCode } }
+  out.teardown = td; out.finishedAt = new Date().toISOString(); save(); console.log('teardown', td)
+}

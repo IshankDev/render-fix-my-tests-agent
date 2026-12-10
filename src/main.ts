@@ -7,6 +7,7 @@ const llmRetry = { maxRetries: 5, waitDurationMs: 5000, backoffScaling: 2 }
 export const fixFailingTests = flow({ name: 'fixFailingTests' }, async function fixFailingTests(ctx: FlowContext, job: S.Job) {
   const armed = job.inject ? await ctx.step('armInjection', S.armInjection, [job.jobId]) : undefined
   const { boxId } = await ctx.step('openBox', S.openBox, [job.jobId], { retry })
+  let closed = false
   try {
     await ctx.step('prepareRepo', S.prepareRepo, [job, boxId], { retry })
     let test = await ctx.step('runTests-0', S.runTests, [job, boxId, 'baseline'])
@@ -24,6 +25,9 @@ export const fixFailingTests = flow({ name: 'fixFailingTests' }, async function 
     }
     if (!test.passed) return { status: 'gave-up', iterations, lastTestOutput: test.output.slice(-2500) }
     const patch = await ctx.step('makePatch', S.makePatch, [job, boxId])
+    // Keep the fixed files as a step result and release the sandbox before the (possibly hours-long) human gate.
+    const files = await ctx.step('collectFiles', S.collectFiles, [job, boxId])
+    await ctx.step('closeBox', S.closeBox, [job.jobId, boxId]); closed = true
 
     const prBody = [
       `## Fix: failing test in \`${job.testFile}\``,
@@ -45,10 +49,10 @@ export const fixFailingTests = flow({ name: 'fixFailingTests' }, async function 
       if (decision === 'pending') await ctx.sleep(job.approvalSleep as any)
     }
     if (decision !== 'approved') return { status: `not-approved:${decision}`, iterations, patch, prBody, gate }
-    const pr = await ctx.step('openPR', S.openPR, [job, boxId, gate.issue, prBody], { retry })
+    const pr = await ctx.step('openPR', S.openPR, [job, files, gate.issue, prBody], { retry })
     return { status: 'pr-opened', iterations, patch, prBody, gate, pr }
   } finally {
-    await ctx.step('closeBox', S.closeBox, [job.jobId, boxId])
+    if (!closed) await ctx.step('closeBox', S.closeBox, [job.jobId, boxId])
   }
 })
 
