@@ -6,14 +6,15 @@ const [jobId, autoApprove = '1', inject = ''] = process.argv.slice(2)
 mkdirSync('./runs', { recursive: true })
 const injectMap = Object.fromEntries(inject.split(',').filter(Boolean).map((x) => x.split(':')))
 const GATE = (process.env.GATE ?? 'file') as 'file' | 'github'
-const job = GATE === 'github'
+// TARGET=fork: slugify broken-counter branch on IshankDev/slugify (already reverted and squashed)
+const job = (GATE === 'github' || process.env.TARGET === 'fork')
   ? { jobId, repoUrl: 'https://github.com/IshankDev/slugify', branch: 'broken-counter', gate: GATE, gateRepo: 'IshankDev/slugify',
       sourceFiles: ['index.js'], testFile: 'test.js', testCmd: 'npx ava', maxIterations: 5,
       approvalPolls: Number(process.env.APPROVAL_POLLS ?? 288), approvalSleep: process.env.APPROVAL_SLEEP ?? '5m' }
   : { jobId, repoUrl: 'https://github.com/sindresorhus/slugify', fixCommit: '6d975013', gate: GATE,
       sourceFiles: ['index.js'], testFile: 'test.js', testCmd: 'npx ava', maxIterations: 5,
       approvalPolls: Number(process.env.APPROVAL_POLLS ?? 6), approvalSleep: process.env.APPROVAL_SLEEP ?? '10s' }
-Object.assign(job, inject ? { inject: injectMap } : {})
+Object.assign(job, inject ? { inject: injectMap } : {}, process.env.PLANNER_MODEL ? { plannerModel: process.env.PLANNER_MODEL } : {})
 const render = new Render({ useLocalDev: process.env.LOCAL !== '0' } as any)
 const t0 = Date.now()
 const LOCALDEV = process.env.LOCAL !== '0'

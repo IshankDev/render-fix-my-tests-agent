@@ -20,9 +20,9 @@ export const fixFailingTests = flow({ name: 'fixFailingTests' }, async function 
       const plan = await ctx.step(`planFix-${i}`, S.planFix, [job, i, sources, test.output, attempts, armed?.armedBy], { retry: llmRetry })
       const applied = await ctx.step(`applyEdits-${i}`, S.applyEdits, [job, boxId, i, plan.edits, armed?.armedBy], { retry })
       test = await ctx.step(`runTests-${i}`, S.runTests, [job, boxId, `iter${i}`])
-      if (!test.passed) attempts.push(`Attempt ${i}: ${plan.explanation}\nApply result: ${JSON.stringify(applied)}\nTest output:\n${test.output.slice(-1500)}`)
+      if (!test.passed) attempts.push(`Attempt ${i}: ${plan.explanation}\nProposed edits (JSON): ${JSON.stringify(plan.edits)}\nApply result: ${JSON.stringify(applied)}\nTest output:\n${test.output.slice(-1500)}`)
     }
-    if (!test.passed) return { status: 'gave-up', iterations }
+    if (!test.passed) return { status: 'gave-up', iterations, lastTestOutput: test.output.slice(-2500) }
     const patch = await ctx.step('makePatch', S.makePatch, [job, boxId])
 
     const prBody = [
